@@ -1,0 +1,475 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Juego Arkanoid - Simple</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        body {
+            background: linear-gradient(135deg, #1a1a2e 0%, #16213e 100%);
+            min-height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            font-family: 'Arial', sans-serif;
+        }
+        #gameContainer {
+            text-align: center;
+        }
+        canvas {
+            border: 4px solid #4ecca5;
+            border-radius: 10px;
+            box-shadow: 0 0 30px rgba(78, 204, 165, 0.3);
+            background: #0f0f23;
+        }
+        h1 {
+            color: #4ecca5;
+            margin-bottom: 15px;
+            text-shadow: 2px 2px 4px rgba(0,0,0,0.5);
+        }
+        .info {
+            color: #fff;
+            font-size: 14px;
+            margin-top: 10px;
+            opacity: 0.8;
+        }
+        #startBtn {
+            background: linear-gradient(45deg, #4ecca5, #45a29e);
+            color: white;
+            border: none;
+            padding: 12px 30px;
+            font-size: 18px;
+            border-radius: 8px;
+            cursor: pointer;
+            margin-top: 20px;
+            font-weight: bold;
+            box-shadow: 0 4px 15px rgba(78, 204, 165, 0.4);
+            transition: transform 0.2s, box-shadow 0.2s;
+        }
+        #startBtn:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 6px 20px rgba(78, 204, 165, 0.6);
+        }
+        #gameOverScreen {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            background: rgba(0,0,0,0.9);
+            padding: 30px;
+            border-radius: 15px;
+            text-align: center;
+            display: none;
+            z-index: 100;
+        }
+    </style>
+</head>
+<body>
+    <div id="gameContainer">
+        <h1>🎮 ARKANOID 🎮</h1>
+        <canvas id="gameCanvas" width="800" height="600"></canvas>
+        <p class="info">Usa las ← → flechas o A/D para mover la paleta<br>Espacio para saltar la paleta | Pausa (E)</p>
+        <button id="startBtn">🎮 INICIAR JUEGO</button>
+    </div>
+
+    <div id="gameOverScreen">
+        <h2 id="gameOverTitle" style="color: #ff6b6b; font-size: 32px; margin-bottom: 15px;">¡Juego Terminado!</h2>
+        <p id="finalScore" style="color: #fff; font-size: 20px; margin-bottom: 20px;"></p>
+        <button id="restartBtn" style="background: linear-gradient(45deg, #ff6b6b, #ee5a53); color: white; border: none; padding: 12px 30px; font-size: 18px; border-radius: 8px; cursor: pointer; margin-top: 10px;">Jugar de nuevo</button>
+    </div>
+
+<script>
+    // Configuración del juego
+    const canvas = document.getElementById('gameCanvas');
+    const ctx = canvas.getContext('2d');
+    const startBtn = document.getElementById('startBtn');
+    const gameOverScreen = document.getElementById('gameOverScreen');
+    const restartBtn = document.getElementById('restartBtn');
+    const finalScoreEl = document.getElementById('finalScore');
+
+    // Variables del juego
+    let gameRunning = false;
+    let score = 0;
+    let lives = 3;
+    let particles = [];
+
+    // Configuración de la paleta
+    const paddle = {
+        width: 120,
+        height: 15,
+        x: canvas.width / 2 - 60,
+        y: canvas.height - 30,
+        speed: 8,
+        dx: 0,
+        color: '#4ecca5'
+    };
+
+    // Configuración de la pelota
+    const ball = {
+        radius: 8,
+        x: canvas.width / 2,
+        y: canvas.height - 50,
+        speed: 5,
+        dx: 3,
+        dy: -3,
+        color: '#ff6b6b'
+    };
+
+    // Configuración de los ladrillos
+    const brickConfig = {
+        rows: 5,
+        cols: 9,
+        padding: 10,
+        offsetTop: 60,
+        offsetLeft: 20,
+        height: 25
+    };
+
+    let bricks = [];
+
+    // Controles de teclado
+    const keys = {};
+
+    function handleKeyChange(e, value) {
+        keys[e.key] = value;
+    }
+
+    document.addEventListener('keydown', (e) => {
+        e.preventDefault();
+        handleKeyChange(e.key, true);
+        
+        if (e.code === 'Space' && gameRunning) {
+            resetBall();
+        } else if (e.key === 'p' || e.key === 'P') {
+            gameRunning = !gameRunning;
+            startBtn.textContent = gameRunning ? '🎮 RESUMIR JUEGO' : '🎮 CONTINUAR';
+            startBtn.style.display = 'inline-block';
+        }
+    });
+
+    document.addEventListener('keyup', (e) => {
+        e.preventDefault();
+        handleKeyChange(e.key, false);
+    });
+
+    function initBricks() {
+        bricks = [];
+        for (let row = 0; row < brickConfig.rows; row++) {
+            for (let col = 0; col < brickConfig.cols; col++) {
+                let x = brickConfig.offsetLeft + col * (brickConfig.height * 2 + brickConfig.padding);
+                let y = brickConfig.offsetTop + row * (brickConfig.height + brickConfig.padding);
+                
+                // Colores por fila
+                const colors = ['#ff6b6b', '#feca57', '#48dbfb', '#ff9ff3', '#54a0ff'];
+                
+                bricks.push({
+                    x: x,
+                    y: y,
+                    width: brickConfig.height,
+                    height: brickConfig.height,
+                    status: row === 4 ? 1 : 2, // Última fila vale doble
+                    color: colors[row % colors.length]
+                });
+            }
+        }
+    }
+
+    function initGame() {
+        paddle.x = canvas.width / 2 - paddle.width / 2;
+        ball.x = canvas.width / 2;
+        ball.y = canvas.height - 50;
+        resetBall();
+        initBricks();
+        score = 0;
+        lives = 3;
+        particles = [];
+        gameRunning = true;
+        startBtn.style.display = 'none';
+        gameOverScreen.style.display = 'none';
+        updateScore();
+    }
+
+    function resetBall() {
+        ball.x = canvas.width / 2;
+        ball.y = canvas.height - 60;
+        ball.dx = (Math.random() * 4 - 2); // Dirección aleatoria
+        ball.dy = -3;
+    }
+
+    function spawnParticles(x, y, color) {
+        for (let i = 0; i < 8; i++) {
+            particles.push({
+                x: x,
+                y: y,
+                dx: (Math.random() - 0.5) * 4,
+                dy: (Math.random() - 0.5) * 4,
+                life: 1,
+                color: color
+            });
+        }
+    }
+
+    // Manejo de teclado
+    document.addEventListener('keydown', (e) => {
+        if (keys.hasOwnProperty(e.key)) keys[e.key] = true;
+        
+        if (e.code === 'Space' && gameRunning) {
+            resetBall();
+        } else if (e.key === 'p' || e.key === 'P') {
+            gameRunning = !gameRunning;
+            startBtn.textContent = gameRunning ? '🎮 RESUMIR JUEGO' : '🎮 CONTINUAR';
+            startBtn.style.display = 'inline-block';
+        }
+    });
+
+    document.addEventListener('keyup', (e) => {
+        if (keys.hasOwnProperty(e.key)) keys[e.key] = false;
+    });
+
+    function update() {
+        if (!gameRunning) return;
+
+        // Mover paleta con límites correctos
+        let nextPaddleX = paddle.x;
+        if ((keys['ArrowRight'] || keys['d']) && paddle.x + paddle.width < canvas.width - 5) {
+            paddle.x += paddle.speed;
+        } else if ((keys['ArrowLeft'] || keys['a']) && paddle.x > 5) {
+            paddle.x -= paddle.speed;
+        }
+
+        // Mover pelota
+        ball.x += ball.dx;
+        ball.y += ball.dy;
+
+        // Colisión con paredes (evita pegarse a las bordes)
+        if (ball.x + ball.dx >= canvas.width - ball.radius - 1 || 
+            ball.x + ball.dx <= ball.radius + 1) {
+            ball.dx *= -1;
+        }
+        if (ball.y + ball.dy <= ball.radius) {
+            ball.dy = -Math.abs(ball.dy);
+            ball.y = ball.radius + 0.5; // Mantener distancia del techo
+        }
+
+        // Colisión con paleta (área de captura más grande)
+        let paddleTop = paddle.y - 10; // Zona de "aspiración" arriba
+        if (ball.y >= paddle.y && ball.y <= paddle.y + paddle.height + 5 &&
+            ball.x >= paddle.x - 5 && ball.x <= paddle.x + paddle.width + 5) {
+            
+            let hitPos = (ball.x - (paddle.x + paddle.width / 2)) / (paddle.width / 2);
+            ball.dx = hitPos * 6 + ball.dx; // Mayor efecto lateral
+            ball.dy = -Math.abs(ball.dy) - 0.5;
+            
+            // Limitar velocidad máxima de la pelota
+            let maxSpeed = 8;
+            ball.dx = Math.max(Math.min(ball.dx, maxSpeed), -maxSpeed);
+            ball.dy = Math.max(Math.min(ball.dy, maxSpeed), -maxSpeed);
+
+            spawnParticles(ball.x, paddle.y + paddle.height/2, '#fff');
+        }
+
+        // Colisión con ladrillos
+        for (let i = 0; i < bricks.length; i++) {
+            let b = bricks[i];
+            if (b.status === 1) continue; // Ya destruido
+
+            if (
+                ball.x > b.x &&
+                ball.x < b.x + b.width &&
+                ball.y > b.y &&
+                ball.y < b.y + b.height
+            ) {
+                // Determinar dirección de colisión
+                let overlapLeft = ball.x - b.x;
+                let overlapRight = (b.x + b.width) - ball.x;
+                let overlapTop = ball.y - b.y;
+                let overlapBottom = (b.y + b.height) - ball.y;
+
+                let minOverlap = Math.min(overlapLeft, overlapRight, overlapTop, overlapBottom);
+
+                if (minOverlap === overlapTop || minOverlap === overlapBottom) {
+                    ball.dy *= -1;
+                } else {
+                    ball.dx *= -1;
+                }
+
+                b.status = 1;
+                score += brickConfig.rows === 4 ? 20 : 10;
+                updateScore();
+                spawnParticles(b.x + b.width/2, b.y + b.height/2, b.color);
+            }
+        }
+
+        // Verificar si todos los ladrillos fueron destruidos
+        let remainingBricks = bricks.filter(b => b.status !== 1).length;
+        if (remainingBricks === 0) {
+            gameOver(true);
+        }
+
+        // Actualizar partículas
+        for (let i = particles.length - 1; i >= 0; i--) {
+            let p = particles[i];
+            p.x += p.dx;
+            p.y += p.dy;
+            p.life -= 0.02;
+            if (p.life <= 0) particles.splice(i, 1);
+        }
+
+        // Verificar si la pelota cayó
+        if (ball.y > canvas.height + ball.radius) {
+            lives--;
+            updateScore();
+            if (lives <= 0) {
+                gameOver(false);
+            } else {
+                resetBall();
+            }
+        }
+    }
+
+    function draw() {
+        // Limpiar canvas
+        ctx.fillStyle = '#0f0f23';
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+        // Dibujar ladrillos
+        for (let b of bricks) {
+            if (b.status === 1) continue;
+            
+            ctx.fillStyle = b.color;
+            ctx.shadowColor = b.color;
+            ctx.shadowBlur = 10;
+            ctx.fillRect(b.x, b.y, b.width, b.height);
+            ctx.shadowBlur = 0;
+
+            // Borde brillante
+            ctx.strokeStyle = 'rgba(255,255,255,0.3)';
+            ctx.lineWidth = 2;
+            ctx.strokeRect(b.x, b.y, b.width, b.height);
+        }
+
+        // Dibujar paleta
+        const gradient = ctx.createLinearGradient(paddle.x, paddle.y, paddle.x, paddle.y + paddle.height);
+        gradient.addColorStop(0, '#4ecca5');
+        gradient.addColorStop(1, '#3ab08a');
+        
+        ctx.fillStyle = gradient;
+        ctx.shadowColor = '#4ecca5';
+        ctx.shadowBlur = 15;
+        ctx.fillRect(paddle.x, paddle.y, paddle.width, paddle.height);
+        ctx.shadowBlur = 0;
+
+        // Efecto de brillo en la paleta
+        ctx.fillStyle = 'rgba(255,255,255,0.2)';
+        ctx.beginPath();
+        ctx.roundRect(paddle.x + 5, paddle.y, paddle.width - 10, 3, 2);
+        ctx.fill();
+
+        // Dibujar pelota
+        ctx.beginPath();
+        ctx.arc(ball.x, ball.y, ball.radius, 0, Math.PI * 2);
+        ctx.fillStyle = ball.color;
+        ctx.shadowColor = '#ff6b6b';
+        ctx.shadowBlur = 15;
+        ctx.fill();
+        ctx.shadowBlur = 0;
+
+        // Dibujar partículas
+        for (let p of particles) {
+            ctx.fillStyle = p.color;
+            ctx.globalAlpha = p.life;
+            ctx.fillRect(p.x, p.y, 4, 4);
+            ctx.globalAlpha = 1;
+        }
+
+        // Dibujar líneas de cuadrícula de fondo
+        ctx.strokeStyle = 'rgba(255,255,255,0.03)';
+        ctx.lineWidth = 1;
+        for (let x = 0; x <= canvas.width; x += 40) {
+            ctx.beginPath();
+            ctx.moveTo(x, 0);
+            ctx.lineTo(x, canvas.height);
+            ctx.stroke();
+        }
+        for (let y = 0; y <= canvas.height; y += 40) {
+            ctx.beginPath();
+            ctx.moveTo(0, y);
+            ctx.lineTo(canvas.width, y);
+            ctx.stroke();
+        }
+
+        // Dibujar UI de puntuación y vidas (dentro del canvas)
+        ctx.fillStyle = '#fff';
+        ctx.font = 'bold 20px Arial';
+        
+        // Calcular posición para evitar que se corte con el texto
+        let scoreText = `Puntos: ${score}`;
+        let scoreX = 30;
+        let scoreY = 25;
+        ctx.fillText(scoreText, scoreX, scoreY);
+        
+        // Vidas alineadas a la derecha
+        let livesText = '❤️'.repeat(lives) + (lives === 1 ? '' : '');
+        let livesX = canvas.width - ctx.measureText(livesText).width - 20;
+        let livesY = 30;
+        ctx.fillText(`Vidas: ${lives}`, livesX, livesY);
+    }
+
+    function updateScore() {
+        draw(); // Redibujar para mostrar puntuación actualizada
+    }
+
+    function gameOver(win) {
+        gameRunning = false;
+        gameOverScreen.style.display = 'block';
+        
+        if (win) {
+            document.getElementById('gameOverTitle').textContent = '¡Ganaste! 🎉';
+            document.getElementById('gameOverTitle').style.color = '#4ecca5';
+        } else {
+            document.getElementById('gameOverTitle').textContent = '¡Perdiste! 💔';
+            document.getElementById('gameOverTitle').style.color = '#ff6b6b';
+        }
+        
+        finalScoreEl.textContent = `Puntuación final: ${score}`;
+    }
+
+    // Bucle del juego
+    function gameLoop() {
+        update();
+        draw();
+        requestAnimationFrame(gameLoop);
+    }
+
+    // Eventos de botones
+    startBtn.addEventListener('click', () => {
+        initGame();
+    });
+
+    restartBtn.addEventListener('click', () => {
+        initGame();
+    });
+
+    // Dibujar pantalla inicial
+    ctx.fillStyle = '#0f0f23';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    
+    // Texto de espera
+    ctx.fillStyle = '#fff';
+    ctx.font = 'bold 28px Arial';
+    ctx.textAlign = 'center';
+    ctx.fillText('Presiona el botón para comenzar', canvas.width/2, canvas.height/2);
+    ctx.font = '16px Arial';
+    ctx.fillStyle = '#4ecca5';
+    ctx.fillText('Usa las flechas ← → para moverte', canvas.width/2, canvas.height/2 + 40);
+
+    // Iniciar loop de renderizado
+    gameLoop();
+</script>
+</body>
+</html>
