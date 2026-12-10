@@ -73,7 +73,7 @@
     <div id="gameContainer">
         <h1>🎮 ARKANOID 🎮</h1>
         <canvas id="gameCanvas" width="800" height="600"></canvas>
-        <p class="info">Usa las ← → flechas o A/D para mover la paleta<br>Espacio para saltar la paleta | Pausa (E)</p>
+        <p class="info">Usa las ← → flechas o A/D para mover la paleta<br>Espacio para reiniciar pelota | Pausa (P)</p>
         <button id="startBtn">🎮 INICIAR JUEGO</button>
     </div>
 
@@ -102,11 +102,9 @@
     const paddle = {
         width: 120,
         height: 15,
-        x: canvas.width / 2 - 60,
+        x: 340,
         y: canvas.height - 30,
-        speed: 8,
-        dx: 0,
-        color: '#4ecca5'
+        speed: 8
     };
 
     // Configuración de la pelota
@@ -131,40 +129,15 @@
     };
 
     let bricks = [];
-
-    // Controles de teclado
-    const keys = {};
-
-    function handleKeyChange(e, value) {
-        keys[e.key] = value;
-    }
-
-    document.addEventListener('keydown', (e) => {
-        e.preventDefault();
-        handleKeyChange(e.key, true);
-        
-        if (e.code === 'Space' && gameRunning) {
-            resetBall();
-        } else if (e.key === 'p' || e.key === 'P') {
-            gameRunning = !gameRunning;
-            startBtn.textContent = gameRunning ? '🎮 RESUMIR JUEGO' : '🎮 CONTINUAR';
-            startBtn.style.display = 'inline-block';
-        }
-    });
-
-    document.addEventListener('keyup', (e) => {
-        e.preventDefault();
-        handleKeyChange(e.key, false);
-    });
+    let keyDown = {};
 
     function initBricks() {
         bricks = [];
         for (let row = 0; row < brickConfig.rows; row++) {
             for (let col = 0; col < brickConfig.cols; col++) {
-                let x = brickConfig.offsetLeft + col * (brickConfig.height * 2 + brickConfig.padding);
+                let x = brickConfig.offsetLeft + col * (brickConfig.height + brickConfig.padding);
                 let y = brickConfig.offsetTop + row * (brickConfig.height + brickConfig.padding);
                 
-                // Colores por fila
                 const colors = ['#ff6b6b', '#feca57', '#48dbfb', '#ff9ff3', '#54a0ff'];
                 
                 bricks.push({
@@ -182,7 +155,7 @@
     function initGame() {
         paddle.x = canvas.width / 2 - paddle.width / 2;
         ball.x = canvas.width / 2;
-        ball.y = canvas.height - 50;
+        ball.y = canvas.height - 60;
         resetBall();
         initBricks();
         score = 0;
@@ -191,13 +164,14 @@
         gameRunning = true;
         startBtn.style.display = 'none';
         gameOverScreen.style.display = 'none';
-        updateScore();
+        drawScore();
     }
 
     function resetBall() {
         ball.x = canvas.width / 2;
         ball.y = canvas.height - 60;
-        ball.dx = (Math.random() * 4 - 2); // Dirección aleatoria
+        let randomDirection = Math.floor(Math.random() * 4) - 2; // -1 o 0 o 1
+        ball.dx = randomDirection || (Math.random() > 0.5 ? 3 : -3);
         ball.dy = -3;
     }
 
@@ -214,59 +188,66 @@
         }
     }
 
-    // Manejo de teclado
-    document.addEventListener('keydown', (e) => {
-        if (keys.hasOwnProperty(e.key)) keys[e.key] = true;
+    // Manejo de teclado UNO solo
+    document.addEventListener('keydown', function(e) {
+        keyDown[e.key] = true;
         
         if (e.code === 'Space' && gameRunning) {
             resetBall();
-        } else if (e.key === 'p' || e.key === 'P') {
-            gameRunning = !gameRunning;
-            startBtn.textContent = gameRunning ? '🎮 RESUMIR JUEGO' : '🎮 CONTINUAR';
+        } else if ((e.key === 'p' || e.key === 'P') && gameRunning) {
+            gameRunning = false;
+            startBtn.textContent = '🎮 CONTINUAR';
             startBtn.style.display = 'inline-block';
+            drawScore();
         }
     });
 
-    document.addEventListener('keyup', (e) => {
-        if (keys.hasOwnProperty(e.key)) keys[e.key] = false;
+    document.addEventListener('keyup', function(e) {
+        keyDown[e.key] = false;
     });
 
     function update() {
         if (!gameRunning) return;
 
         // Mover paleta con límites correctos
-        let nextPaddleX = paddle.x;
-        if ((keys['ArrowRight'] || keys['d']) && paddle.x + paddle.width < canvas.width - 5) {
+        if (keyDown['ArrowRight'] || keyDown['d']) {
             paddle.x += paddle.speed;
-        } else if ((keys['ArrowLeft'] || keys['a']) && paddle.x > 5) {
+        }
+        if (keyDown['ArrowLeft'] || keyDown['a']) {
             paddle.x -= paddle.speed;
         }
+
+        // Límites de la paleta
+        if (paddle.x < 0) paddle.x = 0;
+        if (paddle.x + paddle.width > canvas.width) paddle.x = canvas.width - paddle.width;
 
         // Mover pelota
         ball.x += ball.dx;
         ball.y += ball.dy;
 
-        // Colisión con paredes (evita pegarse a las bordes)
-        if (ball.x + ball.dx >= canvas.width - ball.radius - 1 || 
-            ball.x + ball.dx <= ball.radius + 1) {
+        // Colisión con paredes
+        if (ball.x + ball.dx >= canvas.width - ball.radius || 
+            ball.x + ball.dx <= ball.radius) {
             ball.dx *= -1;
         }
-        if (ball.y + ball.dy <= ball.radius) {
+        
+        // Techo (evitar pegar a bordes exactos)
+        if (ball.y + ball.dy < ball.radius + 0.5) {
             ball.dy = -Math.abs(ball.dy);
-            ball.y = ball.radius + 0.5; // Mantener distancia del techo
+            ball.y = ball.radius + 0.5;
         }
 
-        // Colisión con paleta (área de captura más grande)
-        let paddleTop = paddle.y - 10; // Zona de "aspiración" arriba
-        if (ball.y >= paddle.y && ball.y <= paddle.y + paddle.height + 5 &&
-            ball.x >= paddle.x - 5 && ball.x <= paddle.x + paddle.width + 5) {
+        // Colisión con paleta (zona de captura mejorada)
+        let paddleTop = paddle.y - 15;
+        if (ball.y >= paddleTop && ball.y <= paddle.y + paddle.height + 8 &&
+            ball.x >= paddle.x - 8 && ball.x <= paddle.x + paddle.width + 8) {
             
             let hitPos = (ball.x - (paddle.x + paddle.width / 2)) / (paddle.width / 2);
-            ball.dx = hitPos * 6 + ball.dx; // Mayor efecto lateral
-            ball.dy = -Math.abs(ball.dy) - 0.5;
+            ball.dx = hitPos * 7 + ball.dx;
+            ball.dy = -Math.abs(ball.dy) - 0.3;
             
-            // Limitar velocidad máxima de la pelota
-            let maxSpeed = 8;
+            // Limitar velocidad máxima
+            let maxSpeed = 9;
             ball.dx = Math.max(Math.min(ball.dx, maxSpeed), -maxSpeed);
             ball.dy = Math.max(Math.min(ball.dy, maxSpeed), -maxSpeed);
 
@@ -276,15 +257,11 @@
         // Colisión con ladrillos
         for (let i = 0; i < bricks.length; i++) {
             let b = bricks[i];
-            if (b.status === 1) continue; // Ya destruido
+            if (b.status === 1) continue;
 
-            if (
-                ball.x > b.x &&
-                ball.x < b.x + b.width &&
-                ball.y > b.y &&
-                ball.y < b.y + b.height
-            ) {
-                // Determinar dirección de colisión
+            if (ball.x > b.x && ball.x < b.x + b.width &&
+                ball.y > b.y && ball.y < b.y + b.height) {
+                
                 let overlapLeft = ball.x - b.x;
                 let overlapRight = (b.x + b.width) - ball.x;
                 let overlapTop = ball.y - b.y;
@@ -300,12 +277,12 @@
 
                 b.status = 1;
                 score += brickConfig.rows === 4 ? 20 : 10;
-                updateScore();
+                drawScore();
                 spawnParticles(b.x + b.width/2, b.y + b.height/2, b.color);
             }
         }
 
-        // Verificar si todos los ladrillos fueron destruidos
+        // Verificar victoria (todos los ladrillos destruidos)
         let remainingBricks = bricks.filter(b => b.status !== 1).length;
         if (remainingBricks === 0) {
             gameOver(true);
@@ -323,13 +300,34 @@
         // Verificar si la pelota cayó
         if (ball.y > canvas.height + ball.radius) {
             lives--;
-            updateScore();
+            drawScore();
             if (lives <= 0) {
                 gameOver(false);
             } else {
                 resetBall();
             }
         }
+    }
+
+    function drawScore() {
+        // Calcular anchos de texto para posición correcta
+        let scoreText = `Puntos: ${score}`;
+        let livesText = '❤️'.repeat(lives) + (lives === 1 ? '' : '');
+        
+        let scoreWidth = ctx.measureText(scoreText).width;
+        let livesWidth = ctx.measureText(`Vidas: ${lives}`).width;
+
+        // Dibujar dentro del canvas correctamente
+        ctx.fillStyle = '#fff';
+        ctx.font = 'bold 20px Arial';
+        
+        let scoreX = 35;
+        let scoreY = 28;
+        ctx.fillText(scoreText, scoreX, scoreY);
+        
+        let livesX = canvas.width - scoreWidth - livesWidth - 35;
+        let livesY = 30;
+        ctx.fillText(`Vidas: ${lives}`, livesX, livesY);
     }
 
     function draw() {
@@ -402,26 +400,6 @@
             ctx.lineTo(canvas.width, y);
             ctx.stroke();
         }
-
-        // Dibujar UI de puntuación y vidas (dentro del canvas)
-        ctx.fillStyle = '#fff';
-        ctx.font = 'bold 20px Arial';
-        
-        // Calcular posición para evitar que se corte con el texto
-        let scoreText = `Puntos: ${score}`;
-        let scoreX = 30;
-        let scoreY = 25;
-        ctx.fillText(scoreText, scoreX, scoreY);
-        
-        // Vidas alineadas a la derecha
-        let livesText = '❤️'.repeat(lives) + (lives === 1 ? '' : '');
-        let livesX = canvas.width - ctx.measureText(livesText).width - 20;
-        let livesY = 30;
-        ctx.fillText(`Vidas: ${lives}`, livesX, livesY);
-    }
-
-    function updateScore() {
-        draw(); // Redibujar para mostrar puntuación actualizada
     }
 
     function gameOver(win) {
