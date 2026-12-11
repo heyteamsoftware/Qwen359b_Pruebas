@@ -112,38 +112,38 @@
         radius: 8,
         x: canvas.width / 2,
         y: canvas.height - 50,
-        speed: 5,
         dx: 3,
         dy: -3,
         color: '#ff6b6b'
     };
 
-    // Configuración de los ladrillos
+    // Configuración de los ladrillos (se calcula dinámicamente)
     const brickConfig = {
         rows: 5,
-        cols: 9,
-        padding: 10,
         offsetTop: 60,
-        offsetLeft: 20,
         height: 25
     };
 
     let bricks = [];
-    let keyDown = {};
 
     function initBricks() {
+        // Calcular anchos reales disponibles para los ladrillos
+        let totalPadding = (brickConfig.rows - 1) * brickConfig.height; // altura del canvas menos offsetTop
+        let availableWidth = canvas.width - (brickConfig.offsetLeft * 2);
+        let brickWidth = Math.floor((availableWidth - (brickConfig.cols - 1) * 10) / brickConfig.cols);
+        
         bricks = [];
         for (let row = 0; row < brickConfig.rows; row++) {
             for (let col = 0; col < brickConfig.cols; col++) {
-                let x = brickConfig.offsetLeft + col * (brickConfig.height + brickConfig.padding);
-                let y = brickConfig.offsetTop + row * (brickConfig.height + brickConfig.padding);
+                let x = brickConfig.offsetLeft + col * (brickWidth + 10);
+                let y = brickConfig.offsetTop + row * (brickConfig.height + 10);
                 
                 const colors = ['#ff6b6b', '#feca57', '#48dbfb', '#ff9ff3', '#54a0ff'];
                 
                 bricks.push({
                     x: x,
                     y: y,
-                    width: brickConfig.height,
+                    width: brickWidth,
                     height: brickConfig.height,
                     status: row === 4 ? 1 : 2, // Última fila vale doble
                     color: colors[row % colors.length]
@@ -170,8 +170,9 @@
     function resetBall() {
         ball.x = canvas.width / 2;
         ball.y = canvas.height - 60;
-        let randomDirection = Math.floor(Math.random() * 4) - 2; // -1 o 0 o 1
-        ball.dx = randomDirection || (Math.random() > 0.5 ? 3 : -3);
+        // Dirección aleatoria controlada (-3, 0, 3)
+        let randomSide = Math.random() > 0.5 ? 1 : -1;
+        ball.dx = randomSide * 3;
         ball.dy = -3;
     }
 
@@ -217,24 +218,30 @@
             paddle.x -= paddle.speed;
         }
 
-        // Límites de la paleta
-        if (paddle.x < 0) paddle.x = 0;
-        if (paddle.x + paddle.width > canvas.width) paddle.x = canvas.width - paddle.width;
+        // Límites de la paleta - mantener dentro del canvas
+        if (paddle.x < 5) paddle.x = 5;
+        if (paddle.x + paddle.width > canvas.width - 5) paddle.x = canvas.width - 5 - paddle.width;
 
         // Mover pelota
         ball.x += ball.dx;
         ball.y += ball.dy;
 
-        // Colisión con paredes
-        if (ball.x + ball.dx >= canvas.width - ball.radius || 
-            ball.x + ball.dx <= ball.radius) {
-            ball.dx *= -1;
+        // Colisión con paredes laterales - limitar movimiento horizontal
+        if (ball.x < ball.radius + 1) {
+            ball.dx = Math.abs(ball.dx);
+        } else if (ball.x > canvas.width - ball.radius - 1) {
+            ball.dx = -Math.abs(ball.dx);
         }
-        
-        // Techo (evitar pegar a bordes exactos)
-        if (ball.y + ball.dy < ball.radius + 0.5) {
-            ball.dy = -Math.abs(ball.dy);
+
+        // Techo - limitar posición vertical y horizontal cuando toca techo
+        if (ball.y < ball.radius + 0.5) {
+            ball.dy = Math.abs(ball.dy);
             ball.y = ball.radius + 0.5;
+            
+            // Si la pelota se queda atascada arriba, reiniciarla después de un tiempo
+            if (Math.abs(ball.dx) < 1) {
+                resetBall(); // Reinicia si no tiene movimiento horizontal suficiente
+            }
         }
 
         // Colisión con paleta (zona de captura mejorada)
@@ -310,7 +317,6 @@
     }
 
     function drawScore() {
-        // Calcular anchos de texto para posición correcta
         let scoreText = `Puntos: ${score}`;
         let livesText = '❤️'.repeat(lives) + (lives === 1 ? '' : '');
         
