@@ -120,22 +120,23 @@
     // Configuración de los ladrillos (se calcula dinámicamente)
     const brickConfig = {
         rows: 5,
+        cols: 9,
         offsetTop: 60,
         height: 25
     };
 
     let bricks = [];
+    // Dibujar ladrillos inicialmente para que no estén vacíos al empezar
+    initBricks();
 
     function initBricks() {
         // Calcular anchos reales disponibles para los ladrillos
-        let totalPadding = (brickConfig.rows - 1) * brickConfig.height; // altura del canvas menos offsetTop
-        let availableWidth = canvas.width - (brickConfig.offsetLeft * 2);
-        let brickWidth = Math.floor((availableWidth - (brickConfig.cols - 1) * 10) / brickConfig.cols);
+        let brickWidth = Math.floor((canvas.width - 40) / brickConfig.cols);
         
         bricks = [];
         for (let row = 0; row < brickConfig.rows; row++) {
             for (let col = 0; col < brickConfig.cols; col++) {
-                let x = brickConfig.offsetLeft + col * (brickWidth + 10);
+                let x = col * (brickWidth + 10);
                 let y = brickConfig.offsetTop + row * (brickConfig.height + 10);
                 
                 const colors = ['#ff6b6b', '#feca57', '#48dbfb', '#ff9ff3', '#54a0ff'];
@@ -189,9 +190,11 @@
         }
     }
 
-    // Manejo de teclado UNO solo
+    // Manejo de teclado - declarar keyDown primero para evitar error "Cannot read properties of undefined"
+    let keyDown = {};
+
     document.addEventListener('keydown', function(e) {
-        keyDown[e.key] = true;
+        if (!keyDown) keyDown = {}; // Asegurar que keyDown existe
         
         if (e.code === 'Space' && gameRunning) {
             resetBall();
